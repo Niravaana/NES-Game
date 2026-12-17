@@ -14,3 +14,34 @@
 .byte $00,$00,$00,$00,$00  ;Unused padding to complete 16 bytes of header
 
 .segment "CODE"
+.org  $8000                ;Start of the Program ROM 
+;ToDo Game Code
+
+RESET:
+    sei                    ;Disable all IRQ requests
+    cld                    ;Clear Decimal mode flag (in our case BCD is disabled so its just nop)
+    ldx #$FF
+    txs                    ;Initialize stack pointer at $01FF, stack pointer holds lower 8 bits of start of stack address 
+
+    lda #0                 ;load accumulator with value 0 Memory->Accumulator
+    ldx #$FF               ;load X register with value FF (this will act as a counter)
+
+MemLoop:                   ;This method is called as zero indexed paging
+    sta $0,x               ;store value in accumulator  at memory[00 + FF] = 0, next iteration memory[00+FE] = 0
+    dex                    ;decrement value in x
+    bne MemLoop            ;If the result of dec is not zero then jump to MemLoop, note this logic still not clearing $0000 location
+NMI:
+    rti                    ;return
+
+IRQ:
+    rti                    ;return
+
+;Everytime 6502 is powered on it first jumps to address $FFFA and look for vectors
+;vectors are basically addresses of interrupt handlers.
+;On power on RESET handler will be called 
+.segment "VECTORS"
+.org $FFFA 
+.word NMI
+.word RESET
+.word IRQ
+
