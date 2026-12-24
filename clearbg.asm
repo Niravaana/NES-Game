@@ -1,15 +1,16 @@
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;; Constants for PPU registers mapped from addresses $2000 to $2007
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
-PPU_CTRL   = $2000
-PPU_MASK   = $2001
-PPU_STATUS = $2002
-OAM_ADDR   = $2003
-OAM_DATA   = $2004
-PPU_SCROLL = $2005
-PPU_ADDR   = $2006
-PPU_DATA   = $2007
-
+PPU_CTRL      = $2000
+PPU_MASK      = $2001
+PPU_STATUS    = $2002
+OAM_ADDR      = $2003
+OAM_DATA      = $2004
+PPU_SCROLL    = $2005
+PPU_ADDR      = $2006
+PPU_DATA      = $2007
+DMC_IRQ       = $4010
+APU_FRAME_IRQ = $4017
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;; The iNES header (contains a total of 16 bytes with the flags at $7F00)
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
@@ -38,7 +39,23 @@ Reset:
     ldx #$FF
     txs                      ; Initialize the stack pointer at address $FF
 
-    inx                      ; Increment X, causing a rolloff from $FF to $00
+    inx                      ; X = 0
+    stx PPU_CTRL             ; Disable NMI
+    stx PPU_MASK             ; Disable rendering (masking background and sprites)
+    stx DMC_IRQ              ; Disable DMC IRQs
+
+    lda #$40
+    sta APU_FRAME_IRQ        ; Disable APU frame IRQ
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+; We need to wait 30K cycles before PPU stabilizes and we can send it work
+; 2 wait for 1st vblank is achieving it
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+Wait1stVBlank:               ; Wait for the first VBlank from the PPU
+    bit PPU_STATUS           ; Perform a bit-wise check with the PPU_STATUS port
+                             ; 7th bit set then we are in vblank (7th bit is sign bit in a byte)
+    bpl Wait1stVBlank        ; Loop until bit-7 (sign bit) is 1 (inside VBlank)
+
     txa                      ; A = 0
 ClearRAM:
     sta $0000,x              ; Zero RAM addresses from $0000 to $00FF
@@ -52,15 +69,22 @@ ClearRAM:
     inx
     bne ClearRAM
 
+Wait2ndVBlank:               ; Wait for the second VBlank from the PPU
+    bit PPU_STATUS           ; Perform a bit-wise check with the PPU_STATUS port
+    bpl Wait2ndVBlank        ; Loop until bit-7 (sign bit) is 1 (inside VBlank)
+
 Main:
+    bit PPU_STATUS
     ldx #$3F
-    stx PPU_ADDR             ; Set hi-byte of PPU_ADDR to $3F
+    stx PPU_ADDR             ; Set hi-byte of PPU_ADDR to $3F, this register is a latch
     ldx #$00
-    stx PPU_ADDR             ; Set lo-byte of PPU_ADDR to $00
+    stx PPU_ADDR             ; Set lo-byte of PPU_ADDR to $00, storing second time loads lo-byte
+
     lda #$2A
     sta PPU_DATA             ; Send $2A (lime-green color code) to PPU_DATA
+
     lda #%00011110
-    sta PPU_MASK             ; Set PPU_MASK bits to show background and sprites
+    sta PPU_MASK             ; Set PPU_MASK bits to show background
 
 LoopForever:
     jmp LoopForever
