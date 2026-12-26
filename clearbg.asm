@@ -14,14 +14,19 @@ Reset:
     INIT_NES
 
 Main:
-    bit PPU_STATUS
+    bit PPU_STATUS           ; poking status bit will reset ppu register latch
     ldx #$3F
     stx PPU_ADDR             ; Set hi-byte of PPU_ADDR to $3F, this register is a latch
     ldx #$00
     stx PPU_ADDR             ; Set lo-byte of PPU_ADDR to $00, storing second time loads lo-byte
 
-    lda #$2A
-    sta PPU_DATA             ; Send $2A (lime-green color code) to PPU_DATA
+    ldy #0
+LoopPalette:
+    lda PaletteData, y       ; y is acting as index in byte array PaletteData (index address mode)
+    sta PPU_DATA             ; PPU incrementing address for us automatically
+    iny
+    cpy #32                  ; if y==32 the flag will be set
+    bne LoopPalette          ; if flag is not set loop back to label
 
     lda #%00011110
     sta PPU_MASK             ; Set PPU_MASK bits to show background
@@ -40,6 +45,13 @@ NMI:
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 IRQ:
     rti                      ; Return from interrupt
+
+
+;Go to color palette WiKi and chose NES
+;first color of each 4 color pair should be bg colod
+PaletteData:                 
+.byte $0F,$2A,$0C,$3A, $0F,$2A,$0C,$3A, $0F,$2A,$0C,$3A, $0F,$2A,$0C,$3A ;Background color
+.byte $0F,$10,$00,$26, $0F,$10,$00,$26, $0F,$10,$00,$26, $0F,$10,$00,$26 ;Sprite colors
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;; Vectors with the addresses of the handlers that we always add at $FFFA
