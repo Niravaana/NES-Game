@@ -7,6 +7,17 @@
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 .segment "CODE"
 
+.proc LoadPalette 
+  ldy #0
+LoopPalette:                 ; Unnamed label
+    lda PaletteData, y       ; y is acting as index in byte array PaletteData (index address mode)
+    sta PPU_DATA             ; PPU incrementing address for us automatically
+    iny
+    cpy #32                  ; if y==32 the flag will be set
+    bne LoopPalette          ; if flag is not set loop back to label
+    rts
+.endproc
+
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;; Reset handler (called when the NES resets or powers on)
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
@@ -20,13 +31,7 @@ Main:
     ldx #$00
     stx PPU_ADDR             ; Set lo-byte of PPU_ADDR to $00, storing second time loads lo-byte
 
-    ldy #0
-LoopPalette:
-    lda PaletteData, y       ; y is acting as index in byte array PaletteData (index address mode)
-    sta PPU_DATA             ; PPU incrementing address for us automatically
-    iny
-    cpy #32                  ; if y==32 the flag will be set
-    bne LoopPalette          ; if flag is not set loop back to label
+    jsr LoadPalette          ; Jump to subroutine LoadPalette
 
     lda #%00011110
     sta PPU_MASK             ; Set PPU_MASK bits to show background
